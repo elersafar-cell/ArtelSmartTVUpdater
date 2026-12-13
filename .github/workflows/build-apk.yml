@@ -1,3 +1,4 @@
+
 name: Build Artel APK
 
 on:
@@ -10,6 +11,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -27,12 +29,35 @@ jobs:
           mkdir extracted
           unzip "$(find . -maxdepth 1 -name '*.zip' | head -n 1)" -d extracted
 
+      - name: Fix Java and Kotlin versions
+        run: |
+          FILE=$(find extracted -path '*/app/build.gradle.kts' | head -n 1)
+          python3 - "$FILE" <<'PY'
+          import sys
+          p = sys.argv[1]
+          s = open(p).read()
+          old = "    buildFeatures { compose = true }"
+          new = """    compileOptions {
+              sourceCompatibility = JavaVersion.VERSION_17
+              targetCompatibility = JavaVersion.VERSION_17
+          }
+          kotlinOptions {
+              jvmTarget = "17"
+          }
+          buildFeatures { compose = true }"""
+          if old not in s:
+              raise SystemExit("Could not find buildFeatures line")
+          open(p, "w").write(s.replace(old, new))
+          PY
+
       - name: Build APK
         run: |
-          cd extracted/ArtelSmartTVUpdater
+          DIR=$(find extracted -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          cd "$DIR"
           gradle assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
           name: ArtelSmartTVUpdater-APK
-          path: extracted/ArtelSmartTVUpdater/app/build/outputs/apk/debug/app-debug.apk
+          path: extracted/**/app/build/outputs/apk/debug/app-debug.apk
+          
